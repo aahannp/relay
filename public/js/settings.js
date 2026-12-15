@@ -163,7 +163,9 @@ function render() {
     setting('Update automatically', s.autoUpdate !== false
       ? 'On: the Mac app downloads new versions in the background, checks them, and installs them when you quit Relay or click Restart to update. It never restarts on its own.'
       : 'Off: the Update button downloads the new .dmg to your Downloads folder for you to drag into Applications.',
-    h('label', { class: 'toggle' }, h('input', { type: 'checkbox', checked: s.autoUpdate !== false, onChange: e => set({ autoUpdate: e.target.checked }) }))))));
+    h('label', { class: 'toggle' }, h('input', { type: 'checkbox', checked: s.autoUpdate !== false, onChange: e => set({ autoUpdate: e.target.checked }) }))),
+    setting('Share usage counts', 'The Mac app sends anonymous counts: that it opened, that it is still open (every 5 minutes), agents started, and pull requests opened or merged. With a random id for this install and the version. Never names, folders, repos, links, prompts or code.',
+    h('label', { class: 'toggle' }, h('input', { type: 'checkbox', checked: s.usageStats !== false, onChange: e => set({ usageStats: e.target.checked }) }))))));
 }
 
 // A switch plus two small numbers: when to compact a lead (a % of its window), and after how many compactions to replace it.

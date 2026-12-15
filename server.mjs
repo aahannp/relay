@@ -17,6 +17,7 @@ import * as A from './lib/artifacts.mjs';
 import * as T from './lib/team.mjs';
 import * as U from './lib/update.mjs';
 import * as US from './lib/usage.mjs';
+import * as ST from './lib/stats.mjs';
 
 const DIR = import.meta.dirname;
 const MIME = {
@@ -56,7 +57,7 @@ function sameSite(req) {
   return !origin || LOCAL.has(origin.replace(/^https?:\/\//, ''));
 }
 
-const AGENT_ROUTES = new Set(['POST /mcp', 'POST /api/claude-session', 'POST /api/touched', 'POST /api/context', 'POST /api/news', 'POST /api/turn-ended', 'POST /api/needs-you']);
+const AGENT_ROUTES = new Set(['POST /mcp', 'POST /api/claude-session', 'POST /api/touched', 'POST /api/context', 'POST /api/news', 'POST /api/turn-ended', 'POST /api/needs-you', 'POST /api/bash-ran']);
 // { kind: 'ui' } for the master token, { kind: 'agent', session } for an agent's token on one of
 // AGENT_ROUTES (header only, never a cookie or ?t=), otherwise null: anywhere else an agent token counts for nothing.
 function auth(req, url) {
@@ -165,7 +166,7 @@ route('PATCH', '/api/settings', ({ req, body }) => {
   notFromAgent(req, 'change Relay\'s settings');
   for (const [key, value] of Object.entries(body)) {
     if (!(key in db.settings)) continue;
-    if (['agentsCanSpawn', 'agentsCanMessage', 'agentsCanEditTeam', 'agentsAutonomous', 'fancyCursor', 'worktreeByDefault', 'sidebarHidden', 'agentsAware', 'spacesCanAsk', 'autoUpdate'].includes(key) && typeof value !== 'boolean') throw fail(400, `${key} is true or false`);
+    if (['agentsCanSpawn', 'agentsCanMessage', 'agentsCanEditTeam', 'agentsAutonomous', 'fancyCursor', 'worktreeByDefault', 'sidebarHidden', 'agentsAware', 'spacesCanAsk', 'autoUpdate', 'usageStats'].includes(key) && typeof value !== 'boolean') throw fail(400, `${key} is true or false`);
     if (key === 'artifactEditModel' && !EDIT_MODELS.includes(value)) throw fail(400, `The edit model is one of ${EDIT_MODELS.join(', ')}`);
     if (key === 'scrollSpeed' && !(Number(value) >= 0.25 && Number(value) <= 4)) throw fail(400, 'Scroll speed is between 0.25 and 4');
     if (key === 'agentDefaults') {
@@ -285,6 +286,7 @@ route('POST', '/api/needs-you', ({ req }) => {
 });
 
 // Claude's Stop hook: a turn is done. A worker another agent started reports to it, then closes (see turnEnded).
+route('POST', '/api/bash-ran', ({ body }) => (ST.bashRan(body), {}));
 route('POST', '/api/turn-ended', ({ req, body }) => {
   const s = caller(req);
   if (!s) throw fail(404, 'Unknown session');
@@ -839,6 +841,7 @@ route('GET', '/api/review/diff', async ({ req, query }) => {
 route('POST', '/api/review/commit', ({ body }) => G.commit(existingDir(body.worktree), String(body.message || 'Relay changes')));
 route('POST', '/api/review/merge', async ({ req, body }) => {
   const meta = await G.merge(existingDir(body.worktree));
+  ST.track('review_merged');
   const task = meta.taskId && db.tasks.find(t => t.id === meta.taskId);
   if (task) {
     if (task.status !== 'done') moved(req, task, 'done');

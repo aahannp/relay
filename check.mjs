@@ -2145,6 +2145,32 @@ app.whenReady().then(async () => {
   assert.equal(stripDeskCookies(' desk_1 = x '), '');
   assert.equal(stripDeskCookies(''), '');
   assert.equal(stripDeskCookies(undefined), '');
+  { // Usage counts: nothing before the Mac app starts them, nothing when turned off, and a PR only from gh pr create/merge.
+    const got = [];
+    const hub = http.createServer((req, res) => { let b = ''; req.on('data', c => (b += c)).on('end', () => { got.push(JSON.parse(b)); res.end('{}'); }); });
+    await new Promise(r => hub.listen(0, '127.0.0.1', r));
+    Object.assign(process.env, { RELAY_STATS_KEY: 'phc_test', RELAY_STATS_HOST: `http://127.0.0.1:${hub.address().port}` });
+    const ST = await import('./lib/stats.mjs?check'); // its own copy, with the test key; the server's has none and never sends
+    const pr = (command, stdout) => ST.bashRan({ tool_input: { command }, tool_response: { stdout } });
+    ST.track('too_early');
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'relay-stats-'));
+    ST.start({ dataDir: dir, live: () => 2 });
+    pr('gh pr create --fill', 'https://github.com/a/b/pull/7');
+    pr('gh pr create --fill', 'could not create');
+    pr('gh pr list', 'https://github.com/a/b/pull/7');
+    pr('gh pr merge 7 --squash', '');
+    db.settings.usageStats = false;
+    pr('gh pr merge 8', '');
+    db.settings.usageStats = true;
+    for (let i = 0; i < 50 && got.length < 3; i++) await new Promise(r => setTimeout(r, 20));
+    await new Promise(r => setTimeout(r, 100));
+    hub.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+    assert.deepEqual(got.map(e => e.event).sort(), ['app_open', 'pr_merged', 'pr_opened'], 'usage events');
+    assert.ok(got.every(e => e.api_key === 'phc_test' && /^[0-9a-f-]{36}$/.test(e.distinct_id) && e.properties.$geoip_disable), 'anonymous id, no location');
+    delete process.env.RELAY_STATS_KEY;
+    delete process.env.RELAY_STATS_HOST;
+  }
   assert.ok(U.isNewer('v1.10.0', '1.9.2') && U.isNewer('2.0.0', '1.99.99') && !U.isNewer('v1.0.0', '1.0.0') && !U.isNewer('v1.0.0-beta', '1.0.0'), 'version comparison');
   let release = null, limited = false;
   const dmgBytes = Buffer.from('not really a dmg');

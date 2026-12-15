@@ -73,6 +73,7 @@ async function boot() {
   });
   update = await import('../lib/update.mjs');
   if (app.isPackaged) update.auto({ dataDir: options.dataDir, quit: () => app.quit() }); // never from `npm run app`'s Electron
+  if (app.isPackaged) (await import('../lib/stats.mjs')).start({ dataDir: options.dataDir, live: (await import('../lib/sessions.mjs')).liveAgents });
 
   // Electron grants every page every permission unless told otherwise, and browser panes frame other
   // websites. So deny by default, and give Relay's own top-level page only what it uses.
